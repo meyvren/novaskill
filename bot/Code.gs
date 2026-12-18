@@ -58,31 +58,131 @@ function doPost(event) {
     const properties = PropertiesService.getScriptProperties();
     const secret = properties.getProperty("SHEETS_SHARED_SECRET");
     if (!secret || data.secret !== secret) return json_({ ok: false });
-    if (typeof data.email !== "string" ||
-        !/^[a-z\d!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z\d!#$%&'*+/=?^_`{|}~-]+)*@example\.(?:com|org|net)$/i.test(data.email) ||
-        data.email.split("@")[0].length > 64 ||
+    if (!isEmail_(data.email) || !isDemoAddress_(data.email) ||
         typeof data.eventId !== "string" || !/^[a-f\d]{64}$/.test(data.eventId)) {
       return json_({ ok: false });
     }
 
     lock.waitLock(5000);
-    const book = SpreadsheetApp.openById(properties.getProperty("SPREADSHEET_ID"));
-    const sheet = book.getSheetByName(EMAIL_TAB);
-    const lastRow = sheet.getLastRow();
-    const alreadySaved = lastRow > 1 && sheet.getRange(2, 3, lastRow - 1, 1)
-      .createTextFinder(data.eventId).matchEntireCell(true).findNext();
-
-    if (!alreadySaved) {
-      const email = /^[=+\-]/.test(data.email) ? "'" + data.email : data.email;
-      sheet.appendRow([email, new Date(), data.eventId]);
-      SpreadsheetApp.flush();
-    }
+    appendEmail_(properties, data.email, data.eventId);
     return json_({ ok: true });
   } catch {
     return json_({ ok: false });
   } finally {
     if (lock.hasLock()) lock.releaseLock();
   }
+}
+
+function isEmail_(address) {
+  if (typeof address !== "string" || address.length > 254) return false;
+  const [local, domain, extra] = address.split("@");
+  return Boolean(domain && extra === undefined && local.length <= 64 &&
+    /^[a-z\d!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z\d!#$%&'*+/=?^_`{|}~-]+)*$/i.test(local) &&
+    /^(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.)+[a-z]{2,63}$/i.test(domain));
+}
+
+function isDemoAddress_(email) {
+  return /@example\.(?:com|org|net)$/i.test(email);
+}
+
+function appendEmail_(properties, address, eventId) {
+  const book = SpreadsheetApp.openById(properties.getProperty("SPREADSHEET_ID"));
+  const sheet = book.getSheetByName(EMAIL_TAB);
+  const lastRow = sheet.getLastRow();
+  const alreadySaved = lastRow > 1 && sheet.getRange(2, 3, lastRow - 1, 1)
+    .createTextFinder(eventId).matchEntireCell(true).findNext();
+  if (alreadySaved) return;
+
+  const email = /^[=+\-]/.test(address) ? "'" + address : address;
+  sheet.appendRow([email, new Date(), eventId]);
+  SpreadsheetApp.flush();
+}
+
+function startTelegramBot() {
+  const properties = PropertiesService.getScriptProperties();
+  const token = properties.getProperty("TELEGRAM_BOT_TOKEN");
+  if (!/^\d+:[\w-]+$/.test(token || "")) throw new Error("Добавьте TELEGRAM_BOT_TOKEN в свойства проекта Apps Script.");
+  const bot = telegramRequest_(token, "getMe", {}).result;
+  const webhook = telegramRequest_(token, "getWebhookInfo", {}).result;
+  if (webhook.url) throw new Error("У этого бота уже настроен webhook. Используйте токен нового бота.");
+
+  setupWorkbook();
+  if (!ScriptApp.getProjectTriggers().some((trigger) => trigger.getHandlerFunction() === "pollTelegram")) {
+    ScriptApp.newTrigger("pollTelegram").timeBased().everyMinutes(1).create();
+  }
+  console.log("Бот запущен: @" + bot.username);
+}
+
+function pollTelegram() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(100)) return;
+  try {
+    const properties = PropertiesService.getScriptProperties();
+    const token = properties.getProperty("TELEGRAM_BOT_TOKEN");
+    if (!token) throw new Error("Укажите токен в свойствах проекта Apps Script.");
+    const checkpoint = JSON.parse(properties.getProperty("TELEGRAM_CHECKPOINT") || "null");
+    const useOffset = checkpoint && checkpoint.botId === token.split(":")[0] &&
+      Date.now() - checkpoint.time < 6 * 24 * 60 * 60 * 1000;
+    const updates = telegramRequest_(token, "getUpdates", {
+      offset: useOffset ? checkpoint.offset : undefined,
+      timeout: 1,
+      limit: 25,
+      allowed_updates: ["message"],
+    }).result;
+
+    for (const update of updates) {
+      const message = update.message;
+      if (message && message.chat.type === "private") {
+        const reply = telegramReply_(properties, token, update);
+        telegramRequest_(token, "sendMessage", { chat_id: message.chat.id, text: reply }, [400, 403]);
+      }
+      properties.setProperty("TELEGRAM_CHECKPOINT", JSON.stringify({
+        botId: token.split(":")[0],
+        offset: update.update_id + 1,
+        time: Date.now(),
+      }));
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function telegramReply_(properties, token, update) {
+  const text = (update.message.text || "").trim();
+  if (/^\/start(?:@\w+)?(?:\s|$)/i.test(text)) {
+    return "Я сохраняю тестовый email и дату добавления в демонстрационную Google Таблицу, доступную по ссылке. Отправьте вымышленный адрес, например demo@example.com.";
+  }
+  if (!isEmail_(text)) return "Проверьте формат и отправьте один email, например demo@example.com.";
+  if (!isDemoAddress_(text)) return "Для демонстрации подойдут только вымышленные адреса на example.com, example.org или example.net.";
+
+  const eventId = Utilities.computeHmacSha256Signature(String(update.update_id), token)
+    .map((byte) => (byte & 255).toString(16).padStart(2, "0")).join("");
+  try {
+    appendEmail_(properties, text, eventId);
+    return "Готово! Тестовый email сохранён в таблице.";
+  } catch {
+    return "Сейчас не удалось подтвердить запись в таблицу. Загляните в таблицу или попробуйте позже.";
+  }
+}
+
+function telegramRequest_(token, method, data, ignoredStatuses = []) {
+  let response;
+  let result;
+  try {
+    response = UrlFetchApp.fetch("https://api.telegram.org/bot" + token + "/" + method, {
+      method: "post",
+      contentType: "application/json",
+      payload: JSON.stringify(data),
+      muteHttpExceptions: true,
+    });
+    result = JSON.parse(response.getContentText());
+  } catch {
+    throw new Error("Telegram API недоступен.");
+  }
+  if (!result.ok && !ignoredStatuses.includes(response.getResponseCode())) {
+    throw new Error("Telegram не выполнил " + method + " (HTTP " + response.getResponseCode() + ").");
+  }
+  return result;
 }
 
 function json_(result) {
