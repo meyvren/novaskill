@@ -1,12 +1,11 @@
+/** @OnlyCurrentDoc */
+
 const RESULTS_TAB = "Задание №1";
 const EMAIL_TAB = "Задача 2";
 
 function setupWorkbook() {
   const book = SpreadsheetApp.getActiveSpreadsheet();
   if (!book) throw new Error("Откройте Apps Script из Google Таблицы.");
-
-  const properties = PropertiesService.getScriptProperties();
-  properties.setProperty("SPREADSHEET_ID", book.getId());
 
   let report = book.getSheetByName(RESULTS_TAB);
   if (!report) {
@@ -51,28 +50,6 @@ function styleHeader_(sheet, range) {
   sheet.setFrozenRows(1);
 }
 
-function doPost(event) {
-  const lock = LockService.getScriptLock();
-  try {
-    const data = JSON.parse(event.postData.contents);
-    const properties = PropertiesService.getScriptProperties();
-    const secret = properties.getProperty("SHEETS_SHARED_SECRET");
-    if (!secret || data.secret !== secret) return json_({ ok: false });
-    if (!isEmail_(data.email) || !isDemoAddress_(data.email) ||
-        typeof data.eventId !== "string" || !/^[a-f\d]{64}$/.test(data.eventId)) {
-      return json_({ ok: false });
-    }
-
-    lock.waitLock(5000);
-    appendEmail_(properties, data.email, data.eventId);
-    return json_({ ok: true });
-  } catch {
-    return json_({ ok: false });
-  } finally {
-    if (lock.hasLock()) lock.releaseLock();
-  }
-}
-
 function isEmail_(address) {
   if (typeof address !== "string" || address.length > 254) return false;
   const [local, domain, extra] = address.split("@");
@@ -85,8 +62,7 @@ function isDemoAddress_(email) {
   return /@example\.(?:com|org|net)$/i.test(email);
 }
 
-function appendEmail_(properties, address, eventId) {
-  const book = SpreadsheetApp.openById(properties.getProperty("SPREADSHEET_ID"));
+function appendEmail_(book, address, eventId) {
   const sheet = book.getSheetByName(EMAIL_TAB);
   const lastRow = sheet.getLastRow();
   const alreadySaved = lastRow > 1 && sheet.getRange(2, 3, lastRow - 1, 1)
@@ -133,7 +109,7 @@ function pollTelegram() {
     for (const update of updates) {
       const message = update.message;
       if (message && message.chat.type === "private") {
-        const reply = telegramReply_(properties, token, update);
+        const reply = telegramReply_(token, update);
         telegramRequest_(token, "sendMessage", { chat_id: message.chat.id, text: reply }, [400, 403]);
       }
       properties.setProperty("TELEGRAM_CHECKPOINT", JSON.stringify({
@@ -147,7 +123,7 @@ function pollTelegram() {
   }
 }
 
-function telegramReply_(properties, token, update) {
+function telegramReply_(token, update) {
   const text = (update.message.text || "").trim();
   if (/^\/start(?:@\w+)?(?:\s|$)/i.test(text)) {
     return "Я сохраняю тестовый email и дату добавления в демонстрационную Google Таблицу, доступную по ссылке. Отправьте вымышленный адрес, например demo@example.com.";
@@ -158,7 +134,7 @@ function telegramReply_(properties, token, update) {
   const eventId = Utilities.computeHmacSha256Signature(String(update.update_id), token)
     .map((byte) => (byte & 255).toString(16).padStart(2, "0")).join("");
   try {
-    appendEmail_(properties, text, eventId);
+    appendEmail_(SpreadsheetApp.getActiveSpreadsheet(), text, eventId);
     return "Готово! Тестовый email сохранён в таблице.";
   } catch {
     return "Сейчас не удалось подтвердить запись в таблицу. Загляните в таблицу или попробуйте позже.";
@@ -183,9 +159,4 @@ function telegramRequest_(token, method, data, ignoredStatuses = []) {
     throw new Error("Telegram не выполнил " + method + " (HTTP " + response.getResponseCode() + ").");
   }
   return result;
-}
-
-function json_(result) {
-  return ContentService.createTextOutput(JSON.stringify(result))
-    .setMimeType(ContentService.MimeType.JSON);
 }
