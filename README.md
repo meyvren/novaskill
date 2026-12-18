@@ -1,36 +1,16 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# NovaSkill
 
-## Getting Started
+[Открыть дашборд](https://meyvren.github.io/novaskill/)
 
-First, run the development server:
+Интерактивный отчёт о переходе на собственный отдел продаж. Он показывает динамику входящих обращений, работу подрядчика, воронку и расчёт необходимого штата. Все показатели основаны на учебных данных за июнь — август 2026 года.
+
+## Локальный запуск
 
 ```bash
+npm ci
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Откройте [локальную страницу](http://localhost:3000). Команда `npm run lint` проверяет код, а `npm run build` проверяет TypeScript и создаёт статическую сборку в `out/`. Ветка `main` публикует эту сборку через GitHub Pages.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+При 48 полезных часах работы в день нужно 7 менеджеров в смене. При графике 5/2 базовый штат составляет 10 человек, целевой с резервом — 12. Переход стоит начать с вечернего пилота, сравнить скорость первого ответа и оплаты, затем расширить команду и планировать усиление на дни запусков.
