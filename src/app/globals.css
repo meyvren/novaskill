@@ -209,6 +209,7 @@ button { cursor: pointer; }
   .report-section { margin-top: 30px; }
   .chart-heading, .funnel-heading { align-items: flex-start; flex-direction: column; }
   .chart { height: 205px; }
+  .team-list { grid-template-columns: 1fr; }
   .funnel-body { grid-template-columns: 1fr; gap: 13px; }
   .funnel-result { grid-template-columns: auto auto; justify-content: start; align-items: center; gap: 4px 12px; text-align: left; }
   .funnel-result span { grid-column: 1 / -1; margin: 0; }

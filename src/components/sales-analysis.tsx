@@ -80,7 +80,7 @@ export function StaffingCalculator() {
           <dl className="mini-list">
             <div><dt>В смене ежедневно</dt><dd>{staffingPlan.dailyManagers}</dd></div>
             <div><dt>Базовый штат, 5/2</dt><dd>{staffingPlan.base}</dd></div>
-            <div className="plan-highlight"><dt>Штат с резервом ≈ 15%, 5/2</dt><dd>{staffingPlan.withReserve}</dd></div>
+            <div className="plan-highlight"><dt>Штат при резерве 15%, 5/2</dt><dd>{staffingPlan.withReserve}</dd></div>
           </dl>
           <p>На неделю нужно {staffingPlan.weeklyShifts} смен. При графике по {staffing.alternativeShiftsPerWeek} смен в неделю расчётный минимум — {staffingPlan.alternative} человек.</p>
         </article>
